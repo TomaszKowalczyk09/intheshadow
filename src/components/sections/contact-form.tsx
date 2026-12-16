@@ -4,7 +4,7 @@ import { useId, useState, type FormEvent } from "react";
 import { ArrowUpRight, Check, LoaderCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const EMAIL = "kowalczyktomasz078@gmail.com";
+const EMAIL = "dev@intheshadow.pl";
 
 type FieldName = "name" | "email" | "message";
 type Errors = Partial<Record<FieldName, string>>;
@@ -15,7 +15,8 @@ const inputBase =
 export default function ContactForm() {
   const [values, setValues] = useState({ name: "", email: "", message: "" });
   const [errors, setErrors] = useState<Errors>({});
-  const [status, setStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [submitError, setSubmitError] = useState("");
   const uid = useId();
 
   function update(field: FieldName, value: string) {
@@ -39,27 +40,42 @@ export default function ContactForm() {
     return next;
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = validate();
     setErrors(next);
+    setSubmitError("");
     if (Object.keys(next).length > 0) return;
 
     setStatus("sending");
-    const subject = encodeURIComponent(`Wiadomość od ${values.name.trim()}`);
-    const body = encodeURIComponent(
-      `${values.message.trim()}\n\nOdpowiedź na: ${values.email.trim()}`
-    );
+    const body = new URLSearchParams({
+      "form-name": "contact",
+      name: values.name.trim(),
+      email: values.email.trim(),
+      message: values.message.trim(),
+      "bot-field": "",
+    });
 
-    window.setTimeout(() => {
-      window.location.href = `mailto:${EMAIL}?subject=${subject}&body=${body}`;
+    try {
+      const res = await fetch("/", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+      if (!res.ok) throw new Error("Request failed");
       setStatus("sent");
-    }, 600);
+    } catch {
+      setStatus("error");
+      setSubmitError(
+        "Nie udało się wysłać wiadomości. Spróbuj ponownie lub napisz bezpośrednio na e-mail."
+      );
+    }
   }
 
   function reset() {
     setValues({ name: "", email: "", message: "" });
     setErrors({});
+    setSubmitError("");
     setStatus("idle");
   }
 
@@ -70,9 +86,9 @@ export default function ContactForm() {
           <span className="flex h-11 w-11 items-center justify-center border border-signal/30 bg-signal/10">
             <Check className="h-5 w-5 text-signal" aria-hidden="true" />
           </span>
-          <h3 className="mt-6 font-heading text-2xl text-zinc-100">Wiadomość gotowa</h3>
+          <h3 className="mt-6 font-heading text-2xl text-zinc-100">Wiadomość wysłana</h3>
           <p className="mt-3 text-sm leading-relaxed text-zinc-400">
-            Otworzyłem Twój program pocztowy. Jeśli okno się nie pojawiło, napisz bezpośrednio na{" "}
+            Dzięki! Odezwę się jak najszybciej. Jeśli wolisz, możesz też napisać bezpośrednio na{" "}
             <a
               href={`mailto:${EMAIL}`}
               className="break-all text-zinc-100 underline decoration-white/30 underline-offset-4 transition hover:decoration-signal"
@@ -95,10 +111,20 @@ export default function ContactForm() {
 
   return (
     <form
+      name="contact"
+      method="POST"
+      data-netlify="true"
+      data-netlify-honeypot="bot-field"
       onSubmit={handleSubmit}
       noValidate
       className="border border-white/10 bg-zinc-900/40 p-5 sm:p-8"
     >
+      <input type="hidden" name="form-name" value="contact" />
+      <p className="hidden">
+        <label>
+          Nie wypełniaj: <input name="bot-field" tabIndex={-1} autoComplete="off" />
+        </label>
+      </p>
       <div className="space-y-5">
         <div className="space-y-2">
           <label
@@ -193,6 +219,12 @@ export default function ContactForm() {
           ) : null}
         </div>
       </div>
+
+      {status === "error" && submitError ? (
+        <p className="mt-4 text-sm text-red-400" role="alert">
+          {submitError}
+        </p>
+      ) : null}
 
       <button
         type="submit"
